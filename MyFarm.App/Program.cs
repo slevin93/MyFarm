@@ -1,4 +1,6 @@
-﻿using Raylib_cs;
+﻿using System.Numerics;
+using MyFarm.App.Core;
+using Raylib_cs;
 
 internal static class Program
 {
@@ -7,9 +9,8 @@ internal static class Program
     [System.STAThread]
     public static void Main()
     {
-        Raylib.SetConfigFlags(ConfigFlags.FullscreenMode);
+        Raylib.SetConfigFlags(ConfigFlags.ResizableWindow);
         Raylib.InitWindow(800, 480, "Hello, World");
-        Raylib.MaximizeWindow();
 
         Raylib.SetTargetFPS(60);
 
@@ -19,6 +20,12 @@ internal static class Program
             Raylib.ClearBackground(Color.White);
 
             Raylib.DrawText("Hello, world!", 12, 12, 20, Color.Black);
+
+            EntitySystem.Instance.CommitChanges();
+            EntitySystem.Instance.Update();
+            EntitySystem.Instance.Draw();
+
+            EntitySystem.Instance.PrintEntities();
 
             Raylib.EndDrawing();
         }
