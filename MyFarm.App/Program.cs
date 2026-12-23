@@ -14,22 +14,43 @@ internal static class Program
 
         Raylib.SetTargetFPS(60);
 
+        // Create base player for testing
+        var idleTexture = Raylib.LoadTexture(
+            Path.Combine(AppContext.BaseDirectory, "Assets", "Characters", "Human", "IDLE", "base_idle_strip9.png"));
+        var idleAnimation = new Animation("Idle", idleTexture, Vector2.Zero, 96, 64, 9, 9);
+        var player = new Entity("Player", new Vector2(100, 100), new Vector2(96, 64))
+        {
+            Material = { Color = Color.White },
+            CurrentAnimation = idleAnimation
+        };
+        player.Animations.Add(idleAnimation);
+        EntitySystem.Instance.AddEntity(player);
+
+        CameraSystem.Instance.Follow(player);
+
         while (!Raylib.WindowShouldClose())
         {
+            var deltaTime = Raylib.GetFrameTime();
+
             Raylib.BeginDrawing();
             Raylib.ClearBackground(Color.White);
 
-            Raylib.DrawText("Hello, world!", 12, 12, 20, Color.Black);
-
             EntitySystem.Instance.CommitChanges();
-            EntitySystem.Instance.Update();
-            EntitySystem.Instance.Draw();
+            EntitySystem.Instance.Update(deltaTime);
 
-            EntitySystem.Instance.PrintEntities();
+            CameraSystem.Instance.Update();
+            CameraSystem.Instance.BeginMode2D();
+            
+            EntitySystem.Instance.Draw();
+            
+            CameraSystem.Instance.EndMode2D();
+
+            Raylib.DrawText("Hello, world!", 12, 12, 20, Color.Black);
 
             Raylib.EndDrawing();
         }
 
+        Raylib.UnloadTexture(idleTexture);
         Raylib.CloseWindow();
     }
 }

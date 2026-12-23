@@ -49,11 +49,11 @@ public class EntitySystem
         _entitiesToDelete.Clear();
     }
 
-    public void Update()
+    public void Update(float deltaTime)
     {
         foreach (var entity in Entities)
         {
-            entity.Update(0);
+            entity.Update(deltaTime);
         }
     }
 
@@ -86,6 +86,8 @@ public class Entity
     public Vector2 Size { get; set; }
 
     public Material Material { get; set; } = new Material();
+    public Animation? CurrentAnimation { get; set; } = null;
+    public List<Animation> Animations { get; set; } = [];
 
     public Entity(string name, Vector2 position, Vector2 size)
     {
@@ -96,11 +98,26 @@ public class Entity
 
     public virtual void Update(float deltaTime)
     {
+        CurrentAnimation?.Update(deltaTime);
+
+        if (Raylib.IsKeyDown(KeyboardKey.W) && Name == "Player")
+            Position += new Vector2(1, 0) * deltaTime * 300f;
     }
 
     public virtual void Draw()
     {
-        // We don't have textures yet so just draw the colour for now
-        Raylib.DrawRectangle((int)Position.X, (int)Position.Y, (int)Size.X, (int)Size.Y, Material.Color);
+        if (CurrentAnimation != null)
+        {
+            CurrentAnimation.Draw(Position, Material.Color);
+        }
+        else
+        {
+            // We don't have textures yet so just draw the colour for now
+            Raylib.DrawRectangle((int)Position.X, (int)Position.Y, (int)Size.X, (int)Size.Y, Material.Color);
+        }
+
+#if DEBUG
+        Raylib.DrawRectangleLines((int)Position.X, (int)Position.Y, (int)Size.X, (int)Size.Y, Color.Red);
+#endif
     }
 }
