@@ -86,8 +86,7 @@ public class Entity
     public Vector2 Size { get; set; }
 
     public Material Material { get; set; } = new Material();
-    public Animation? CurrentAnimation { get; set; } = null;
-    public List<Animation> Animations { get; set; } = [];
+    public AnimationController Animator { get; } = new();
 
     public Entity(string name, Vector2 position, Vector2 size)
     {
@@ -98,14 +97,14 @@ public class Entity
 
     public virtual void Update(float deltaTime)
     {
-        CurrentAnimation?.Update(deltaTime);
+        Animator.Update(deltaTime);
     }
 
     public virtual void Draw()
     {
-        if (CurrentAnimation != null)
+        if (Animator.CurrentAnimation != null)
         {
-            CurrentAnimation.Draw(Position, Material.Color);
+            Animator.Draw(Position, Material.Color);
         }
         else
         {
