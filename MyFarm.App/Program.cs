@@ -1,5 +1,7 @@
 ﻿using System.Numerics;
 using MyFarm.App.Core;
+using MyFarm.App.Entities.Goblins;
+using MyFarm.App.Entities.Players;
 using Raylib_cs;
 
 internal static class Program
@@ -15,19 +17,12 @@ internal static class Program
         Raylib.SetTargetFPS(60);
         SoundSystem.Instance.LoadAssets(Path.Combine(AppContext.BaseDirectory, "Assets", "Sounds"));
 
-        // Create base player for testing
-        var idleTexture = Raylib.LoadTexture(
-            Path.Combine(AppContext.BaseDirectory, "Assets", "Characters", "Human", "IDLE", "base_idle_strip9.png"));
-        var idleAnimation = new Animation("Idle", idleTexture, Vector2.Zero, 96, 64, 9, 9);
-        var player = new Entity("Player", new Vector2(100, 100), new Vector2(96, 64))
-        {
-            Material = { Color = Color.White },
-            CurrentAnimation = idleAnimation
-        };
-        player.Animations.Add(idleAnimation);
+        var player = new Player(new Vector2(100, 100));
         EntitySystem.Instance.AddEntity(player);
-
         CameraSystem.Instance.Follow(player);
+
+        var chicken = new Goblin("Goblin", new Vector2(100, 200));
+        EntitySystem.Instance.AddEntity(chicken);
 
         while (!Raylib.WindowShouldClose())
         {
@@ -51,7 +46,7 @@ internal static class Program
             Raylib.EndDrawing();
         }
 
-        Raylib.UnloadTexture(idleTexture);
+        player.Dispose();
         SoundSystem.Instance.UnloadAssets();
         Raylib.CloseWindow();
     }
