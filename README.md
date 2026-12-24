@@ -60,65 +60,64 @@ EntitySystem.Instance.Draw();
 CameraSystem.Instance.EndMode2D();
 ```
 
-## Add and play an animation
+## Add and play animations
 
-An animation reads a horizontal row of equally sized frames from a texture.
+An `Animation` describes a horizontal row of equally sized frames in a texture.
 Its starting position is in texture pixels, `frameCount` is the number of
-frames to play, and `framesPerSecond` controls playback speed. It loops back to
-the first frame automatically.
+frames, and `framesPerSecond` controls playback speed. Animations loop
+automatically.
 
-For example, the bundled idle sheet has nine 96×64 frames:
+Each entity has an `Animator` (`AnimationController`) that registers named
+animations, selects the one to play, and handles updating, drawing, and
+horizontal flipping. For example, the bundled human idle sheet has nine 96×64
+frames:
 
 ```csharp
 var idleTexture = Raylib.LoadTexture(
     Path.Combine(AppContext.BaseDirectory, "Assets", "Characters", "Human",
         "IDLE", "base_idle_strip9.png"));
+var walkingTexture = Raylib.LoadTexture(
+    Path.Combine(AppContext.BaseDirectory, "Assets", "Characters", "Human",
+        "WALKING", "base_walk_strip8.png"));
 
-var idleAnimation = new Animation(
-    "Idle",
-    idleTexture,
-    Vector2.Zero, // first frame's top-left corner in the texture
-    96,            // frame width
-    64,            // frame height
-    9,             // frame count
-    9f);           // frames per second
-
-var player = new Entity("Player", new Vector2(100, 100), new Vector2(96, 64))
+var player = new Entity("Player", new Vector2(100, 100), new Vector2(96, 96))
 {
-    Material = { Color = Color.White },
-    CurrentAnimation = idleAnimation
+    Material = { Color = Color.White }
 };
 
-player.Animations.Add(idleAnimation);
+player.Animator.AddAnimation(new Animation(
+    "Idle", idleTexture, Vector2.Zero, 96, 64, 9, 9f));
+player.Animator.AddAnimation(new Animation(
+    "Walking", walkingTexture, Vector2.Zero, 96, 64, 8, 8f));
+player.Animator.Play("Idle");
 EntitySystem.Instance.AddEntity(player);
 ```
 
-`CurrentAnimation` is the animation the entity is playing. Add other animations
-to the same entity, then assign one when the game state changes:
+Switch animations by name when the entity's state changes:
 
 ```csharp
-var attackTexture = Raylib.LoadTexture(
-    Path.Combine(AppContext.BaseDirectory, "Assets", "Characters", "Human",
-        "ATTACK", "base_attack_strip10.png"));
-
-var attackAnimation = new Animation(
-    "Attack", attackTexture, Vector2.Zero, 96, 64, 10, 12f);
-player.Animations.Add(attackAnimation);
-
-// When an attack starts:
-player.CurrentAnimation = attackAnimation;
+player.Animator.Play("Walking");
+// Later, when movement stops:
+player.Animator.Play("Idle");
 ```
 
-When the attack is finished, switch back to idle:
+`Play` throws if the name has not been registered. Only the selected animation
+advances during `EntitySystem.Update(deltaTime)`; switching away and back
+resumes each animation at its previous frame.
+
+To keep the facing direction consistent across animation changes, pass the
+horizontal movement to `SetHorizontalDirection`. Negative values flip the
+animation, positive values face the default direction, and zero leaves the
+last horizontal facing unchanged:
 
 ```csharp
-player.CurrentAnimation = idleAnimation;
+player.Animator.SetHorizontalDirection(movement.X);
+player.Animator.Play(movement == Vector2.Zero ? "Idle" : "Walking");
 ```
 
-Only the current animation advances during `EntitySystem.Update(deltaTime)`.
-Changing back to an animation resumes its previous frame. The entity's
-`Update` method handles animation updates, so pass `Raylib.GetFrameTime()` to
-the entity system every frame.
+The entity system updates and draws the animator, so pass
+`Raylib.GetFrameTime()` to `EntitySystem.Update` each frame. Animated entities
+draw at the frame's texture size; `Entity.Size` does not scale animations.
 
 Add each texture used by the game to `MyFarm.App.csproj` so it is copied beside
 the built application:
@@ -133,11 +132,10 @@ Textures are loaded after `Raylib.InitWindow()` and should be unloaded before
 
 ```csharp
 Raylib.UnloadTexture(idleTexture);
-Raylib.UnloadTexture(attackTexture);
+Raylib.UnloadTexture(walkingTexture);
 ```
 
-Animated entities draw at the frame's texture size. `Entity.Size` is used for
-plain rectangle entities; it does not scale an animation.
+`Entity.Size` is used for plain rectangle entities.
 
 ## Load and play sounds
 
