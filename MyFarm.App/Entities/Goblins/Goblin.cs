@@ -14,8 +14,8 @@ public class Goblin : Entity, IDisposable
         _idleTexture = Raylib.LoadTexture(
             Path.Combine(AppContext.BaseDirectory, "Assets", "Characters", "Goblin", "PNG", "spr_idle_strip9.png"));
         var idleAnimation = new Animation("Idle", _idleTexture, Vector2.Zero, 96, 64, 8, 9);
-        Animations.Add(idleAnimation);
-        CurrentAnimation = idleAnimation;
+        Animator.AddAnimation(idleAnimation);
+        Animator.Play("Idle");
         Material.Color = Color.White;
     }
 
