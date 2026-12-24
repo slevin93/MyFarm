@@ -13,6 +13,7 @@ internal static class Program
         Raylib.InitWindow(800, 480, "Hello, World");
 
         Raylib.SetTargetFPS(60);
+        SoundSystem.Instance.LoadAssets(Path.Combine(AppContext.BaseDirectory, "Assets", "Sounds"));
 
         // Create base player for testing
         var idleTexture = Raylib.LoadTexture(
@@ -40,7 +41,7 @@ internal static class Program
 
             CameraSystem.Instance.Update();
             CameraSystem.Instance.BeginMode2D();
-            
+
             EntitySystem.Instance.Draw();
             
             CameraSystem.Instance.EndMode2D();
@@ -51,6 +52,7 @@ internal static class Program
         }
 
         Raylib.UnloadTexture(idleTexture);
+        SoundSystem.Instance.UnloadAssets();
         Raylib.CloseWindow();
     }
 }

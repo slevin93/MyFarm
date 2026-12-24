@@ -138,3 +138,38 @@ Raylib.UnloadTexture(attackTexture);
 
 Animated entities draw at the frame's texture size. `Entity.Size` is used for
 plain rectangle entities; it does not scale an animation.
+
+## Load and play sounds
+
+`SoundSystem` is a singleton. Load the bundled OGG files after creating the
+window; it initializes Raylib's audio device if needed. Sound files are copied
+to the output directory by the project:
+
+```csharp
+SoundSystem.Instance.LoadAssets(
+    Path.Combine(AppContext.BaseDirectory, "Assets", "Sounds"));
+```
+
+Each loaded sound has a `Name` (the filename without its extension), a
+`Category` (its relative folder under `Assets/Sounds`), and a `Playlist`.
+Numbered variations in the same folder share a playlist name formed by
+removing the trailing underscore and number. For example, `Footstep_Grass_01`
+through `Footstep_Grass_05` are in category `Footsteps/Grass` and playlist
+`Footstep_Grass`.
+
+Play an individual sound by category and name, or play a random variation from
+a playlist:
+
+```csharp
+SoundSystem.Instance.Play("Animals/Bees", "Bee_01");
+SoundSystem.Instance.PlayPlaylist("Footsteps/Grass", "Footstep_Grass");
+```
+
+Inspect the loaded metadata through `SoundSystem.Instance.Sounds`. Unload all
+sounds before closing the window; the sound system also closes the audio device
+if it initialized it:
+
+```csharp
+SoundSystem.Instance.UnloadAssets();
+Raylib.CloseWindow();
+```
