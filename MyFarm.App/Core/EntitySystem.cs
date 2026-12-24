@@ -99,9 +99,6 @@ public class Entity
     public virtual void Update(float deltaTime)
     {
         CurrentAnimation?.Update(deltaTime);
-
-        if (Raylib.IsKeyDown(KeyboardKey.W) && Name == "Player")
-            Position += new Vector2(1, 0) * deltaTime * 300f;
     }
 
     public virtual void Draw()

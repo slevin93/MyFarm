@@ -9,5 +9,6 @@
     <PackageReference Include="Raylib-cs" Version="8.1.0" />
     <None Update="Assets/Characters/Human/IDLE/base_idle_strip9.png" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Assets/Sounds/**/*.ogg" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Assets/**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

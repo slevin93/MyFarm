@@ -15,6 +15,7 @@ public class Animation
     public int FrameCount { get; }
     public float FramesPerSecond { get; }
     public int CurrentFrame { get; private set; }
+    public bool FlipHorizontally { get; set; }
 
     public Rectangle CurrentSourceRectangle => new(
         StartPosition.X + CurrentFrame * FrameWidth,
@@ -93,6 +94,10 @@ public class Animation
 
     public void Draw(Vector2 position, Color tint)
     {
-        Raylib.DrawTextureRec(Texture, CurrentSourceRectangle, position, tint);
+        var sourceRectangle = CurrentSourceRectangle;
+        if (FlipHorizontally)
+            sourceRectangle.Width = -sourceRectangle.Width;
+
+        Raylib.DrawTextureRec(Texture, sourceRectangle, position, tint);
     }
 }
