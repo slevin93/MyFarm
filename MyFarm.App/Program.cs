@@ -12,42 +12,58 @@ internal static class Program
     public static void Main()
     {
         Raylib.SetConfigFlags(ConfigFlags.ResizableWindow);
-        Raylib.InitWindow(800, 480, "Hello, World");
+        Raylib.InitWindow(800, 480, "MyFarm");
 
-        Raylib.SetTargetFPS(60);
-        SoundSystem.Instance.LoadAssets(Path.Combine(AppContext.BaseDirectory, "Assets", "Sounds"));
-
-        var player = new Player(new Vector2(100, 100));
-        EntitySystem.Instance.AddEntity(player);
-        CameraSystem.Instance.Follow(player);
-
-        var chicken = new Goblin("Goblin", new Vector2(100, 200));
-        EntitySystem.Instance.AddEntity(chicken);
-
-        while (!Raylib.WindowShouldClose())
+        try
         {
-            var deltaTime = Raylib.GetFrameTime();
+            using var resources = new ResourceSystem();
+            var sounds = resources.Register(SoundSystem.Instance);
+            var worldSystem = resources.Register(WorldSystem.Instance);
+            var entities = resources.Register(EntitySystem.Instance);
 
-            Raylib.BeginDrawing();
-            Raylib.ClearBackground(Color.White);
+            Raylib.SetTargetFPS(60);
+            sounds.LoadAssets(Path.Combine(AppContext.BaseDirectory, "Assets", "Sounds"));
 
-            EntitySystem.Instance.CommitChanges();
-            EntitySystem.Instance.Update(deltaTime);
+            worldSystem.LoadWorld(
+                "Farm",
+                Path.Combine(AppContext.BaseDirectory, "Editor", "farm.tmx"));
+            worldSystem.SelectWorld("Farm");
 
-            CameraSystem.Instance.Update();
-            CameraSystem.Instance.BeginMode2D();
+            var player = new Player(new Vector2(100, 100));
+            entities.AddEntity(player);
+            CameraSystem.Instance.Follow(player);
 
-            EntitySystem.Instance.Draw();
-            
-            CameraSystem.Instance.EndMode2D();
+            var chicken = new Goblin("Goblin", new Vector2(100, 200));
+            entities.AddEntity(chicken);
 
-            Raylib.DrawText("Hello, world!", 12, 12, 20, Color.Black);
+            while (!Raylib.WindowShouldClose())
+            {
+                var deltaTime = Raylib.GetFrameTime();
 
-            Raylib.EndDrawing();
+                Raylib.BeginDrawing();
+                Raylib.ClearBackground(Color.White);
+
+                entities.CommitChanges();
+                entities.Update(deltaTime);
+
+                CameraSystem.Instance.Update();
+
+                CameraSystem.Instance.BeginMode2D();
+
+                worldSystem.Draw();
+                entities.Draw();
+
+                CameraSystem.Instance.EndMode2D();
+
+                Raylib.DrawText("MyFarm", 12, 12, 20, Color.Black);
+
+                Raylib.EndDrawing();
+            }
+        }
+        finally
+        {
+            Raylib.CloseWindow();
         }
 
-        player.Dispose();
-        SoundSystem.Instance.UnloadAssets();
-        Raylib.CloseWindow();
     }
 }

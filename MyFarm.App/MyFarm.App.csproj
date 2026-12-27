@@ -10,5 +10,7 @@
     <None Update="Assets/Characters/Human/IDLE/base_idle_strip9.png" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Assets/Sounds/**/*.ogg" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Assets/**" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Editor/**/*.tmx" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Editor/**/*.tsx" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

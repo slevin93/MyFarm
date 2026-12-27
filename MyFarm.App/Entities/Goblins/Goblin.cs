@@ -4,9 +4,10 @@ using Raylib_cs;
 
 namespace MyFarm.App.Entities.Goblins;
 
-public class Goblin : Entity, IDisposable
+public class Goblin : Entity
 {
     private readonly Texture2D _idleTexture;
+    private bool _disposed;
     
     public Goblin(string name, Vector2 position) : base(name, position, new Vector2(96, 96))
     {
@@ -19,5 +20,12 @@ public class Goblin : Entity, IDisposable
         Material.Color = Color.White;
     }
 
-    public void Dispose() => Raylib.UnloadTexture(_idleTexture);
+    public override void Dispose()
+    {
+        if (_disposed)
+            return;
+
+        Raylib.UnloadTexture(_idleTexture);
+        _disposed = true;
+    }
 }

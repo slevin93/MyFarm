@@ -18,7 +18,7 @@ public sealed class SoundAsset
     internal Raylib_cs.Sound Sound { get; }
 }
 
-public sealed class SoundSystem
+public sealed class SoundSystem : IDisposable
 {
     private static SoundSystem? _instance;
     private readonly Dictionary<(string Category, string Name), SoundAsset> _sounds = [];
@@ -143,9 +143,28 @@ public sealed class SoundSystem
             return;
         }
 
+        List<Exception>? errors = null;
         foreach (var sound in _sounds.Values)
         {
-            Raylib.UnloadSound(sound.Sound);
+            try
+            {
+                Raylib.StopSound(sound.Sound);
+            }
+            catch (Exception exception)
+            {
+                errors ??= [];
+                errors.Add(exception);
+            }
+
+            try
+            {
+                Raylib.UnloadSound(sound.Sound);
+            }
+            catch (Exception exception)
+            {
+                errors ??= [];
+                errors.Add(exception);
+            }
         }
 
         _sounds.Clear();
@@ -154,10 +173,26 @@ public sealed class SoundSystem
 
         if (_ownsAudioDevice)
         {
-            Raylib.CloseAudioDevice();
+            try
+            {
+                Raylib.CloseAudioDevice();
+            }
+            catch (Exception exception)
+            {
+                errors ??= [];
+                errors.Add(exception);
+            }
+
             _ownsAudioDevice = false;
         }
+
+        if (errors is not null)
+        {
+            throw new AggregateException("One or more sounds failed to unload.", errors);
+        }
     }
+
+    public void Dispose() => UnloadAssets();
 
     private void EnsureLoaded()
     {
