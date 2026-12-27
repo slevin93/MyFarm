@@ -8,6 +8,60 @@ From the repository root, run:
 dotnet run --project MyFarm.App/MyFarm.App.csproj
 ```
 
+## Load and draw a world
+
+`WorldSystem` stores named worlds and tracks the selected world. A `World`
+loads a finite orthogonal TMX map, its tile layers, and the atlas images
+referenced by its tilesets. The current farm map uses CSV-encoded tile layers
+and an image atlas:
+
+```csharp
+var worlds = WorldSystem.Instance;
+worlds.LoadWorld(
+    "Farm",
+    Path.Combine(AppContext.BaseDirectory, "Editor", "farm.tmx"));
+worlds.SelectWorld("Farm");
+```
+
+Load worlds after `Raylib.InitWindow()`. The TMX file and any TSX tileset files
+must be copied to the output directory alongside their referenced images.
+Inside the camera's 2D drawing mode, draw the selected map before entities:
+
+```csharp
+CameraSystem.Instance.BeginMode2D();
+WorldSystem.Instance.Draw();
+EntitySystem.Instance.Draw();
+CameraSystem.Instance.EndMode2D();
+```
+
+Switch between already loaded maps with `SelectWorld("WorldName")`. `ResourceSystem`
+can coordinate cleanup of loaded worlds, entities, sounds, and other disposable
+resources before closing the Raylib window. Entities removed from the entity
+system are disposed when pending changes are committed.
+
+```csharp
+try
+{
+    using (var resources = new ResourceSystem())
+    {
+        var worlds = resources.Register(WorldSystem.Instance);
+        var entities = resources.Register(EntitySystem.Instance);
+        var sounds = resources.Register(SoundSystem.Instance);
+        var shader = resources.Register(new CosyDreamShader());
+
+        // Load and use game resources here.
+    }
+}
+finally
+{
+    Raylib.CloseWindow();
+}
+```
+
+Currently supported maps are finite orthogonal TMX maps with uncompressed CSV
+tile layers and single-image tileset atlases. Infinite maps, flipped tile IDs,
+and image-collection tilesets are not supported.
+
 ## Add an entity
 
 The examples below assume these namespaces are imported:
@@ -59,6 +113,9 @@ CameraSystem.Instance.BeginMode2D();
 EntitySystem.Instance.Draw();
 CameraSystem.Instance.EndMode2D();
 ```
+
+The camera keeps the window's initial aspect ratio when it is resized, centering
+the game view with letterboxing or pillarboxing as needed.
 
 ## Add and play animations
 

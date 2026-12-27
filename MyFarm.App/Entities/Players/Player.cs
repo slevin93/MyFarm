@@ -4,11 +4,12 @@ using Raylib_cs;
 
 namespace MyFarm.App.Entities.Players;
 
-public class Player : Entity, IDisposable
+public class Player : Entity
 {
     const float speed = 100;
     private readonly Texture2D _idleTexture;
     private readonly Texture2D _walkingTexture;
+    private bool _disposed;
 
     public Player(Vector2 position) : base("Player", position, new Vector2(96, 96))
     {
@@ -23,10 +24,14 @@ public class Player : Entity, IDisposable
         Material.Color = Color.White;
     }
 
-    public void Dispose()
+    public override void Dispose()
     {
+        if (_disposed)
+            return;
+
         Raylib.UnloadTexture(_idleTexture);
         Raylib.UnloadTexture(_walkingTexture);
+        _disposed = true;
     }
 
     public override void Update(float deltaTime)

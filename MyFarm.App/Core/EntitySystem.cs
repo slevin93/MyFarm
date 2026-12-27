@@ -3,7 +3,7 @@ using Raylib_cs;
 
 namespace MyFarm.App.Core;
 
-public class EntitySystem
+public class EntitySystem : IDisposable
 {
     private static EntitySystem? _instance = null;
     private List<Entity> _entitiesToAdd { get; set; } = new List<Entity>();
@@ -35,18 +35,26 @@ public class EntitySystem
 
     public void CommitChanges()
     {
+        var removedEntities = new HashSet<Entity>(ReferenceEqualityComparer.Instance);
         foreach (var toRemove in _entitiesToDelete)
         {
-            Entities.Remove(toRemove);
+            if (Entities.Remove(toRemove) || _entitiesToAdd.Remove(toRemove))
+            {
+                removedEntities.Add(toRemove);
+            }
         }
 
         foreach (var toAdd in _entitiesToAdd)
         {
-            Entities.Add(toAdd);
+            if (!removedEntities.Contains(toAdd))
+            {
+                Entities.Add(toAdd);
+            }
         }
 
         _entitiesToAdd.Clear();
         _entitiesToDelete.Clear();
+        DisposeEntities(removedEntities);
     }
 
     public void Update(float deltaTime)
@@ -72,6 +80,39 @@ public class EntitySystem
             Console.WriteLine(entity.Name);
         }
     }
+
+    public void Dispose()
+    {
+        var allEntities = new HashSet<Entity>(Entities, ReferenceEqualityComparer.Instance);
+        allEntities.UnionWith(_entitiesToAdd);
+        Entities.Clear();
+        _entitiesToAdd.Clear();
+        _entitiesToDelete.Clear();
+
+        DisposeEntities(allEntities);
+    }
+
+    private static void DisposeEntities(IEnumerable<Entity> entities)
+    {
+        List<Exception>? errors = null;
+        foreach (var entity in entities)
+        {
+            try
+            {
+                entity.Dispose();
+            }
+            catch (Exception exception)
+            {
+                errors ??= [];
+                errors.Add(exception);
+            }
+        }
+
+        if (errors is not null)
+        {
+            throw new AggregateException("One or more entities failed to dispose.", errors);
+        }
+    }
 }
 
 public class Material
@@ -79,7 +120,7 @@ public class Material
     public Color Color { get; set; } = Color.Black;
 }
 
-public class Entity
+public class Entity : IDisposable
 {
     public string Name { get; set; }
     public Vector2 Position { get; set; }
@@ -116,4 +157,6 @@ public class Entity
         Raylib.DrawRectangleLines((int)Position.X, (int)Position.Y, (int)Size.X, (int)Size.Y, Color.Red);
 #endif
     }
+
+    public virtual void Dispose() { }
 }

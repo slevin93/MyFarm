@@ -12,9 +12,13 @@ public sealed class CameraSystem
     private static CameraSystem? _instance;
     private Camera2D _camera;
     private Entity? _followTarget;
+    private readonly float _initialAspectRatio;
+    private Rectangle _viewport;
 
     private CameraSystem()
     {
+        _initialAspectRatio = Raylib.GetScreenWidth() / (float)Raylib.GetScreenHeight();
+        _viewport = new Rectangle(0, 0, Raylib.GetScreenWidth(), Raylib.GetScreenHeight());
         _camera = new Camera2D
         {
             Rotation = 0,
@@ -47,7 +51,35 @@ public sealed class CameraSystem
     public void Update()
     {
         Zoom += Raylib.GetMouseWheelMove() * ScrollZoomSpeed;
-        _camera.Offset = new Vector2(Raylib.GetScreenWidth() / 2f, Raylib.GetScreenHeight() / 2f);
+
+        var screenWidth = Raylib.GetScreenWidth();
+        var screenHeight = Raylib.GetScreenHeight();
+        if (screenWidth > 0 && screenHeight > 0)
+        {
+            var screenAspectRatio = screenWidth / (float)screenHeight;
+            if (screenAspectRatio > _initialAspectRatio)
+            {
+                var viewportWidth = screenHeight * _initialAspectRatio;
+                _viewport = new Rectangle(
+                    (screenWidth - viewportWidth) / 2f,
+                    0,
+                    viewportWidth,
+                    screenHeight);
+            }
+            else
+            {
+                var viewportHeight = screenWidth / _initialAspectRatio;
+                _viewport = new Rectangle(
+                    0,
+                    (screenHeight - viewportHeight) / 2f,
+                    screenWidth,
+                    viewportHeight);
+            }
+
+            _camera.Offset = new Vector2(
+                _viewport.X + _viewport.Width / 2f,
+                _viewport.Y + _viewport.Height / 2f);
+        }
 
         if (_followTarget is not null)
         {
@@ -57,11 +89,17 @@ public sealed class CameraSystem
 
     public void BeginMode2D()
     {
+        Raylib.BeginScissorMode(
+            (int)_viewport.X,
+            (int)_viewport.Y,
+            (int)_viewport.Width,
+            (int)_viewport.Height);
         Raylib.BeginMode2D(_camera);
     }
 
     public void EndMode2D()
     {
         Raylib.EndMode2D();
+        Raylib.EndScissorMode();
     }
 }
