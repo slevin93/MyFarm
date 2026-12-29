@@ -62,6 +62,48 @@ Currently supported maps are finite orthogonal TMX maps with uncompressed CSV
 tile layers and single-image tileset atlases. Infinite maps, flipped tile IDs,
 and image-collection tilesets are not supported.
 
+## Configure collisions in Tiled
+
+Imported tile layers and collision areas block entity movement. In Tiled, mark
+a tile layer with a boolean custom property named `collidable` to make every
+non-empty tile on that layer solid where no later tile layer covers it. This
+lets a collidable water layer sit beneath walkable sand or land. To mark only
+selected atlas tiles, add a boolean `collidable` property to each tile in its
+tileset. Tile properties can be defined in the map or in an external TSX
+tileset.
+
+Add rectangular collision regions to an object layer named `Collision` (case
+insensitive), or mark another object layer with the boolean `collidable`
+property. Collision object coordinates and sizes are in map pixels; only
+rectangles are currently supported.
+
+Entities only block movement when `BlocksMovement` is enabled. `CollisionSize`
+and `CollisionOffset` tune the entity's movement bounds independently from its
+visual size. Player movement checks imported map collisions and blocking
+entities, sliding along obstacles when moving diagonally.
+
+## Find paths
+
+`World.FindPath` runs A* over the map's tile grid using the supplied collider
+size and offset. It returns entity-position waypoints at tile centers, `null`
+when no route exists, or an empty list when the start and goal are in the same
+tile. Diagonal corner-cutting is prevented. Use `EntitySystem.FindPath` to also
+route around entities whose `BlocksMovement` property is enabled:
+
+```csharp
+var path = EntitySystem.Instance.FindPath(goblin, player.Position);
+if (path is not null)
+{
+    foreach (var waypoint in path)
+    {
+        // Move the goblin toward each waypoint in order.
+    }
+}
+```
+
+In the sample game, left-clicking inside the camera viewport sends the goblin
+along a path to that world position. Clicks in the letterboxed area are ignored.
+
 ## Add an entity
 
 The examples below assume these namespaces are imported:
@@ -84,6 +126,15 @@ var crate = new Entity(
 };
 
 EntitySystem.Instance.AddEntity(crate);
+```
+
+Make an entity solid and customize its collision bounds independently of its
+rendered size:
+
+```csharp
+crate.BlocksMovement = true;
+crate.CollisionSize = new Vector2(32, 24);
+crate.CollisionOffset = new Vector2(4, 8);
 ```
 
 `AddEntity` queues the entity. It becomes active the next time
@@ -126,8 +177,9 @@ automatically.
 
 Each entity has an `Animator` (`AnimationController`) that registers named
 animations, selects the one to play, and handles updating, drawing, and
-horizontal flipping. For example, the bundled human idle sheet has nine 96×64
-frames:
+horizontal flipping. Animated characters use a 16×16 logical footprint while
+their 96×64 sprite is drawn above and centered on that footprint with
+`SpriteOffset`. For example, the bundled human idle sheet has nine 96×64 frames:
 
 ```csharp
 var idleTexture = Raylib.LoadTexture(
@@ -137,8 +189,9 @@ var walkingTexture = Raylib.LoadTexture(
     Path.Combine(AppContext.BaseDirectory, "Assets", "Characters", "Human",
         "WALKING", "base_walk_strip8.png"));
 
-var player = new Entity("Player", new Vector2(100, 100), new Vector2(96, 96))
+var player = new Entity("Player", new Vector2(100, 100), new Vector2(16, 16))
 {
+    SpriteOffset = new Vector2(-40, -23),
     Material = { Color = Color.White }
 };
 
@@ -175,6 +228,7 @@ player.Animator.Play(movement == Vector2.Zero ? "Idle" : "Walking");
 The entity system updates and draws the animator, so pass
 `Raylib.GetFrameTime()` to `EntitySystem.Update` each frame. Animated entities
 draw at the frame's texture size; `Entity.Size` does not scale animations.
+`SpriteOffset` positions the sprite relative to the entity's logical position.
 
 Add each texture used by the game to `MyFarm.App.csproj` so it is copied beside
 the built application:

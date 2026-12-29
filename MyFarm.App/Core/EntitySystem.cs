@@ -65,6 +65,70 @@ public class EntitySystem : IDisposable
         }
     }
 
+    public bool CanOccupy(Entity entity, Vector2 position)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+
+        var bounds = entity.GetCollisionBounds(position);
+        if (!float.IsFinite(bounds.X) || !float.IsFinite(bounds.Y) ||
+            !float.IsFinite(bounds.Width) || !float.IsFinite(bounds.Height) ||
+            bounds.Width <= 0 || bounds.Height <= 0)
+        {
+            return false;
+        }
+
+        if (WorldSystem.Instance.CurrentWorld is { } world && !world.CanOccupy(bounds))
+            return false;
+
+        return CanOtherEntitiesOccupy(entity, bounds);
+    }
+
+    public IReadOnlyList<Vector2>? FindPath(Entity entity, Vector2 destination)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        var world = WorldSystem.Instance.CurrentWorld
+            ?? throw new InvalidOperationException("No world has been selected.");
+
+        return world.FindPath(
+            entity.Position,
+            destination,
+            entity.CollisionSize,
+            entity.CollisionOffset,
+            bounds => CanOtherEntitiesOccupy(entity, bounds));
+    }
+
+    private bool CanOtherEntitiesOccupy(Entity entity, Rectangle bounds)
+    {
+        foreach (var other in Entities)
+        {
+            if (ReferenceEquals(entity, other) || !other.BlocksMovement)
+                continue;
+
+            if (Raylib.CheckCollisionRecs(bounds, other.GetCollisionBounds(other.Position)))
+                return false;
+        }
+
+        return true;
+    }
+
+    public void Move(Entity entity, Vector2 displacement)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        if (!float.IsFinite(displacement.X) || !float.IsFinite(displacement.Y))
+            throw new ArgumentOutOfRangeException(nameof(displacement));
+
+        var position = entity.Position;
+        var horizontalPosition = position + new Vector2(displacement.X, 0);
+        if (CanOccupy(entity, horizontalPosition))
+            position = horizontalPosition;
+
+        var verticalPosition = position + new Vector2(0, displacement.Y);
+        if (CanOccupy(entity, verticalPosition))
+            position = verticalPosition;
+
+        entity.Position = position;
+    }
+
     public void Draw()
     {
         foreach (var entity in Entities)
@@ -125,6 +189,10 @@ public class Entity : IDisposable
     public string Name { get; set; }
     public Vector2 Position { get; set; }
     public Vector2 Size { get; set; }
+    public Vector2 SpriteOffset { get; set; }
+    public Vector2 CollisionSize { get; set; }
+    public Vector2 CollisionOffset { get; set; }
+    public bool BlocksMovement { get; set; }
 
     public Material Material { get; set; } = new Material();
     public AnimationController Animator { get; } = new();
@@ -134,7 +202,14 @@ public class Entity : IDisposable
         Name = name;
         Position = position;
         Size = size;
+        CollisionSize = size;
     }
+
+    public Rectangle GetCollisionBounds(Vector2 position) => new(
+        position.X + CollisionOffset.X,
+        position.Y + CollisionOffset.Y,
+        CollisionSize.X,
+        CollisionSize.Y);
 
     public virtual void Update(float deltaTime)
     {
@@ -145,7 +220,7 @@ public class Entity : IDisposable
     {
         if (Animator.CurrentAnimation != null)
         {
-            Animator.Draw(Position, Material.Color);
+            Animator.Draw(Position + SpriteOffset, Material.Color);
         }
         else
         {
@@ -155,6 +230,13 @@ public class Entity : IDisposable
 
 #if DEBUG
         Raylib.DrawRectangleLines((int)Position.X, (int)Position.Y, (int)Size.X, (int)Size.Y, Color.Red);
+        var collisionBounds = GetCollisionBounds(Position);
+        Raylib.DrawRectangleLines(
+            (int)collisionBounds.X,
+            (int)collisionBounds.Y,
+            (int)collisionBounds.Width,
+            (int)collisionBounds.Height,
+            Color.Green);
 #endif
     }
 

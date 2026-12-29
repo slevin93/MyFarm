@@ -33,8 +33,8 @@ internal static class Program
             entities.AddEntity(player);
             CameraSystem.Instance.Follow(player);
 
-            var chicken = new Goblin("Goblin", new Vector2(100, 200));
-            entities.AddEntity(chicken);
+            var goblin = new Goblin("Goblin", new Vector2(100, 200));
+            entities.AddEntity(goblin);
 
             while (!Raylib.WindowShouldClose())
             {
@@ -47,6 +47,12 @@ internal static class Program
                 entities.Update(deltaTime);
 
                 CameraSystem.Instance.Update();
+
+                if (Raylib.IsMouseButtonPressed(MouseButton.Left) &&
+                    CameraSystem.Instance.TryGetWorldPosition(Raylib.GetMousePosition(), out var target))
+                {
+                    goblin.MoveTo(target);
+                }
 
                 CameraSystem.Instance.BeginMode2D();
 

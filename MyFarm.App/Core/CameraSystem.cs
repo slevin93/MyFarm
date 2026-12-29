@@ -102,4 +102,16 @@ public sealed class CameraSystem
         Raylib.EndMode2D();
         Raylib.EndScissorMode();
     }
+
+    public bool TryGetWorldPosition(Vector2 screenPosition, out Vector2 worldPosition)
+    {
+        if (!Raylib.CheckCollisionPointRec(screenPosition, _viewport))
+        {
+            worldPosition = Vector2.Zero;
+            return false;
+        }
+
+        worldPosition = Raylib.GetScreenToWorld2D(screenPosition, _camera);
+        return true;
+    }
 }
