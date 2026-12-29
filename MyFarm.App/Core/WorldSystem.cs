@@ -11,6 +11,8 @@ public sealed class World : IDisposable
 {
     private readonly List<TileSet> _tileSets = [];
     private readonly List<TileLayer> _layers = [];
+    private readonly List<Rectangle> _collisionAreas = [];
+    private readonly HashSet<uint> _collidableTileGids = [];
     private bool _disposed;
 
     public string Name { get; }
@@ -43,6 +45,7 @@ public sealed class World : IDisposable
         {
             LoadTileSets(map);
             LoadLayers(map);
+            LoadCollisionAreas(map);
         }
         catch
         {
@@ -87,6 +90,226 @@ public sealed class World : IDisposable
                 }
             }
         }
+    }
+
+    public bool CanOccupy(Rectangle bounds)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        if (!float.IsFinite(bounds.X) || !float.IsFinite(bounds.Y) ||
+            !float.IsFinite(bounds.Width) || !float.IsFinite(bounds.Height) ||
+            bounds.Width <= 0 || bounds.Height <= 0 ||
+            bounds.X < 0 || bounds.Y < 0 ||
+            bounds.X + bounds.Width > Width * TileWidth ||
+            bounds.Y + bounds.Height > Height * TileHeight)
+        {
+            return false;
+        }
+
+        foreach (var area in _collisionAreas)
+        {
+            if (Raylib.CheckCollisionRecs(bounds, area))
+                return false;
+        }
+
+        for (var layerIndex = 0; layerIndex < _layers.Count; layerIndex++)
+        {
+            var layer = _layers[layerIndex];
+            var minX = Math.Max(0, (int)Math.Floor((bounds.X - layer.OffsetX) / TileWidth) - layer.X);
+            var minY = Math.Max(0, (int)Math.Floor((bounds.Y - layer.OffsetY) / TileHeight) - layer.Y);
+            var maxX = Math.Min(layer.Width - 1,
+                (int)Math.Ceiling((bounds.X + bounds.Width - layer.OffsetX) / TileWidth) - 1 - layer.X);
+            var maxY = Math.Min(layer.Height - 1,
+                (int)Math.Ceiling((bounds.Y + bounds.Height - layer.OffsetY) / TileHeight) - 1 - layer.Y);
+
+            for (var y = minY; y <= maxY; y++)
+            {
+                for (var x = minX; x <= maxX; x++)
+                {
+                    var gid = layer.Gids[y * layer.Width + x];
+                    if (gid == 0)
+                        continue;
+                    if (_collidableTileGids.Contains(gid))
+                        return false;
+                    if (layer.Collidable && !HasTileAbove(layerIndex, x, y))
+                        return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    public IReadOnlyList<Vector2>? FindPath(
+        Vector2 startPosition,
+        Vector2 destination,
+        Vector2 collisionSize,
+        Vector2 collisionOffset = default) =>
+        FindPath(startPosition, destination, collisionSize, collisionOffset, null);
+
+    internal IReadOnlyList<Vector2>? FindPath(
+        Vector2 startPosition,
+        Vector2 destination,
+        Vector2 collisionSize,
+        Vector2 collisionOffset,
+        Func<Rectangle, bool>? canOccupyAdditional)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!IsFinite(startPosition) || !IsFinite(destination))
+            throw new ArgumentOutOfRangeException(nameof(startPosition), "Path positions must be finite.");
+        if (!IsFinite(collisionSize) || collisionSize.X <= 0 || collisionSize.Y <= 0)
+            throw new ArgumentOutOfRangeException(nameof(collisionSize), "Collision size must be finite and positive.");
+        if (!IsFinite(collisionOffset))
+            throw new ArgumentOutOfRangeException(nameof(collisionOffset));
+
+        var start = ToGridPoint(startPosition, collisionSize, collisionOffset);
+        var goal = ToGridPoint(destination, collisionSize, collisionOffset);
+        if (!IsInBounds(start) || !IsInBounds(goal))
+            return null;
+
+        var walkability = new Dictionary<GridPoint, bool>();
+        bool IsWalkable(GridPoint point)
+        {
+            if (walkability.TryGetValue(point, out var cached))
+                return cached;
+
+            var position = ToWorldPosition(point, collisionSize, collisionOffset);
+            var bounds = new Rectangle(
+                position.X + collisionOffset.X,
+                position.Y + collisionOffset.Y,
+                collisionSize.X,
+                collisionSize.Y);
+            var canOccupy = CanOccupy(bounds) &&
+                (canOccupyAdditional is null || canOccupyAdditional(bounds));
+            walkability.Add(point, canOccupy);
+            return canOccupy;
+        }
+
+        if (!IsWalkable(start) || !IsWalkable(goal))
+            return null;
+        if (start == goal)
+            return Array.Empty<Vector2>();
+
+        var openSet = new PriorityQueue<GridPoint, (float Score, int Y, int X)>();
+        var cameFrom = new Dictionary<GridPoint, GridPoint>();
+        var costs = new Dictionary<GridPoint, float> { [start] = 0 };
+        var closedSet = new HashSet<GridPoint>();
+        openSet.Enqueue(start, (Heuristic(start, goal), start.Y, start.X));
+
+        while (openSet.TryDequeue(out var current, out _))
+        {
+            if (!closedSet.Add(current))
+                continue;
+            if (current == goal)
+                return ReconstructPath(cameFrom, start, goal, collisionSize, collisionOffset);
+
+            for (var yOffset = -1; yOffset <= 1; yOffset++)
+            {
+                for (var xOffset = -1; xOffset <= 1; xOffset++)
+                {
+                    if (xOffset == 0 && yOffset == 0)
+                        continue;
+
+                    var neighbor = new GridPoint(current.X + xOffset, current.Y + yOffset);
+                    if (!IsInBounds(neighbor) || closedSet.Contains(neighbor) || !IsWalkable(neighbor))
+                        continue;
+
+                    var isDiagonal = xOffset != 0 && yOffset != 0;
+                    if (isDiagonal &&
+                        (!IsWalkable(new GridPoint(current.X + xOffset, current.Y)) ||
+                         !IsWalkable(new GridPoint(current.X, current.Y + yOffset))))
+                    {
+                        continue;
+                    }
+
+                    var stepCost = isDiagonal
+                        ? MathF.Sqrt(TileWidth * TileWidth + TileHeight * TileHeight)
+                        : xOffset != 0 ? TileWidth : TileHeight;
+                    var newCost = costs[current] + stepCost;
+                    if (costs.TryGetValue(neighbor, out var previousCost) && newCost >= previousCost)
+                        continue;
+
+                    cameFrom[neighbor] = current;
+                    costs[neighbor] = newCost;
+                    openSet.Enqueue(
+                        neighbor,
+                        (newCost + Heuristic(neighbor, goal), neighbor.Y, neighbor.X));
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private List<Vector2> ReconstructPath(
+        Dictionary<GridPoint, GridPoint> cameFrom,
+        GridPoint start,
+        GridPoint goal,
+        Vector2 collisionSize,
+        Vector2 collisionOffset)
+    {
+        var points = new List<GridPoint> { goal };
+        while (points[^1] != start)
+        {
+            if (!cameFrom.TryGetValue(points[^1], out var previous))
+                throw new InvalidOperationException("The path search produced an incomplete route.");
+            points.Add(previous);
+        }
+
+        points.Reverse();
+        var path = new List<Vector2>(points.Count - 1);
+        for (var i = 1; i < points.Count; i++)
+            path.Add(ToWorldPosition(points[i], collisionSize, collisionOffset));
+
+        return path;
+    }
+
+    private GridPoint ToGridPoint(Vector2 position, Vector2 collisionSize, Vector2 collisionOffset)
+    {
+        var centerX = position.X + collisionOffset.X + collisionSize.X / 2;
+        var centerY = position.Y + collisionOffset.Y + collisionSize.Y / 2;
+        return new GridPoint((int)MathF.Floor(centerX / TileWidth), (int)MathF.Floor(centerY / TileHeight));
+    }
+
+    private Vector2 ToWorldPosition(GridPoint point, Vector2 collisionSize, Vector2 collisionOffset) => new(
+        point.X * TileWidth + TileWidth / 2f - collisionOffset.X - collisionSize.X / 2,
+        point.Y * TileHeight + TileHeight / 2f - collisionOffset.Y - collisionSize.Y / 2);
+
+    private bool IsInBounds(GridPoint point) =>
+        point.X >= 0 && point.X < Width && point.Y >= 0 && point.Y < Height;
+
+    private float Heuristic(GridPoint from, GridPoint to)
+    {
+        var deltaX = Math.Abs(from.X - to.X);
+        var deltaY = Math.Abs(from.Y - to.Y);
+        var diagonalSteps = Math.Min(deltaX, deltaY);
+        return diagonalSteps * MathF.Sqrt(TileWidth * TileWidth + TileHeight * TileHeight) +
+            (deltaX - diagonalSteps) * TileWidth +
+            (deltaY - diagonalSteps) * TileHeight;
+    }
+
+    private static bool IsFinite(Vector2 value) =>
+        float.IsFinite(value.X) && float.IsFinite(value.Y);
+
+    private bool HasTileAbove(int layerIndex, int tileX, int tileY)
+    {
+        var layer = _layers[layerIndex];
+        var worldX = (layer.X + tileX) * TileWidth + layer.OffsetX + TileWidth / 2f;
+        var worldY = (layer.Y + tileY) * TileHeight + layer.OffsetY + TileHeight / 2f;
+
+        for (var aboveIndex = layerIndex + 1; aboveIndex < _layers.Count; aboveIndex++)
+        {
+            var above = _layers[aboveIndex];
+            var x = (int)Math.Floor((worldX - above.OffsetX) / TileWidth) - above.X;
+            var y = (int)Math.Floor((worldY - above.OffsetY) / TileHeight) - above.Y;
+            if (x >= 0 && x < above.Width && y >= 0 && y < above.Height &&
+                above.Gids[y * above.Width + x] != 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public void Dispose()
@@ -150,6 +373,12 @@ public sealed class World : IDisposable
                 margin,
                 spacing,
                 texture));
+
+            foreach (var tile in tilesetDocument.Tiles)
+            {
+                if (HasTrueProperty(tile.Properties, "collidable"))
+                    _collidableTileGids.Add(firstGid + ReadNonNegativeUInt(tile.Id, "tile id"));
+            }
         }
 
         if (_tileSets.Count == 0)
@@ -203,7 +432,40 @@ public sealed class World : IDisposable
                 ReadNonNegativeInt(element.Y, "y"),
                 ReadFloat(element.OffsetX, "offsetx"),
                 ReadFloat(element.OffsetY, "offsety"),
-                element.Visible != "0"));
+                element.Visible != "0",
+                HasTrueProperty(element.Properties, "collidable")));
+        }
+    }
+
+    private void LoadCollisionAreas(TiledMapData map)
+    {
+        foreach (var objectGroup in map.ObjectGroups)
+        {
+            var groupIsCollision = string.Equals(
+                    objectGroup.Name, "collision", StringComparison.OrdinalIgnoreCase) ||
+                HasTrueProperty(objectGroup.Properties, "collidable");
+            if (!groupIsCollision)
+                continue;
+
+            var groupX = ReadFloat(objectGroup.OffsetX, "offsetx");
+            var groupY = ReadFloat(objectGroup.OffsetY, "offsety");
+            foreach (var item in objectGroup.Objects)
+            {
+                if (item.Ellipse is not null || item.Polygon is not null || item.Polyline is not null ||
+                    item.Point is not null || item.Text is not null)
+                {
+                    throw new NotSupportedException("Collision objects must be rectangles.");
+                }
+
+                var x = ReadFloat(item.X, "object x") + groupX;
+                var y = ReadFloat(item.Y, "object y") + groupY;
+                var width = ReadFloat(item.Width, "object width");
+                var height = ReadFloat(item.Height, "object height");
+                if (width <= 0 || height <= 0)
+                    throw new InvalidDataException("Collision rectangles must have positive dimensions.");
+
+                _collisionAreas.Add(new Rectangle(x, y, width, height));
+            }
         }
     }
 
@@ -255,6 +517,28 @@ public sealed class World : IDisposable
             throw new InvalidDataException($"The '{attribute}' value cannot be negative.");
 
         return parsedValue;
+    }
+
+    private static uint ReadNonNegativeUInt(string? value, string attribute)
+    {
+        if (uint.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedValue))
+            return parsedValue;
+
+        throw new InvalidDataException($"The '{attribute}' value is missing or invalid.");
+    }
+
+    private static bool HasTrueProperty(TiledPropertiesData? properties, string name)
+    {
+        var property = properties?.Items.FirstOrDefault(item =>
+            string.Equals(item.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (property is null)
+            return false;
+
+        var valueText = property.Value ?? property.Text;
+        if (bool.TryParse(valueText, out var value))
+            return value;
+
+        throw new InvalidDataException($"The Tiled property '{name}' must be true or false.");
     }
 
     private static int ReadInt(string? value, string attribute, int? defaultValue = null)
@@ -328,6 +612,9 @@ public sealed class World : IDisposable
 
         [XmlElement("layer")]
         public List<TiledLayerData> Layers { get; set; } = [];
+
+        [XmlElement("objectgroup")]
+        public List<TiledObjectGroupData> ObjectGroups { get; set; } = [];
     }
 
     [XmlRoot("tileset")]
@@ -359,6 +646,9 @@ public sealed class World : IDisposable
 
         [XmlElement("image")]
         public TiledImageData? Image { get; set; }
+
+        [XmlElement("tile")]
+        public List<TiledTileData> Tiles { get; set; } = [];
     }
 
     public sealed class TiledImageData
@@ -390,8 +680,86 @@ public sealed class World : IDisposable
         [XmlAttribute("visible")]
         public string? Visible { get; set; }
 
+        [XmlElement("properties")]
+        public TiledPropertiesData? Properties { get; set; }
+
         [XmlElement("data")]
         public TiledLayerContent? Data { get; set; }
+    }
+
+    public sealed class TiledTileData
+    {
+        [XmlAttribute("id")]
+        public string? Id { get; set; }
+
+        [XmlElement("properties")]
+        public TiledPropertiesData? Properties { get; set; }
+    }
+
+    public sealed class TiledPropertiesData
+    {
+        [XmlElement("property")]
+        public List<TiledPropertyData> Items { get; set; } = [];
+    }
+
+    public sealed class TiledPropertyData
+    {
+        [XmlAttribute("name")]
+        public string? Name { get; set; }
+
+        [XmlAttribute("value")]
+        public string? Value { get; set; }
+
+        [XmlText]
+        public string? Text { get; set; }
+    }
+
+    public sealed class TiledObjectGroupData
+    {
+        [XmlAttribute("name")]
+        public string? Name { get; set; }
+
+        [XmlAttribute("offsetx")]
+        public string? OffsetX { get; set; }
+
+        [XmlAttribute("offsety")]
+        public string? OffsetY { get; set; }
+
+        [XmlElement("properties")]
+        public TiledPropertiesData? Properties { get; set; }
+
+        [XmlElement("object")]
+        public List<TiledObjectData> Objects { get; set; } = [];
+    }
+
+    public sealed class TiledObjectData
+    {
+        [XmlAttribute("x")]
+        public string? X { get; set; }
+
+        [XmlAttribute("y")]
+        public string? Y { get; set; }
+
+        [XmlAttribute("width")]
+        public string? Width { get; set; }
+
+        [XmlAttribute("height")]
+        public string? Height { get; set; }
+
+        [XmlElement("ellipse")]
+        public object? Ellipse { get; set; }
+
+        [XmlElement("polygon")]
+        public object? Polygon { get; set; }
+
+        [XmlElement("polyline")]
+        public object? Polyline { get; set; }
+
+        [XmlElement("point")]
+        public object? Point { get; set; }
+
+        [XmlElement("text")]
+        public object? Text { get; set; }
     }
 
     public sealed class TiledLayerContent
@@ -414,7 +782,10 @@ public sealed class World : IDisposable
         int Y,
         float OffsetX,
         float OffsetY,
-        bool Visible);
+        bool Visible,
+        bool Collidable);
+
+    private readonly record struct GridPoint(int X, int Y);
 
     private sealed class TileSet
     {

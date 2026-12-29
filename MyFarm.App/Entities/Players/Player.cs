@@ -11,8 +11,11 @@ public class Player : Entity
     private readonly Texture2D _walkingTexture;
     private bool _disposed;
 
-    public Player(Vector2 position) : base("Player", position, new Vector2(96, 96))
+    public Player(Vector2 position) : base("Player", position, new Vector2(16, 16))
     {
+        CollisionSize = new Vector2(16, 16);
+        SpriteOffset = new Vector2(-40, -23);
+
         // Load player animations
         _idleTexture = Raylib.LoadTexture(
             Path.Combine(AppContext.BaseDirectory, "Assets", "Characters", "Human", "IDLE", "base_idle_strip9.png"));
@@ -57,7 +60,7 @@ public class Player : Entity
         Animator.SetHorizontalDirection(movement.X);
         Animator.Play(isMoving ? "Walking" : "Idle");
 
-        Position += movement * deltaTime * speed;
+        EntitySystem.Instance.Move(this, movement * deltaTime * speed);
 
         base.Update(deltaTime);
     }
