@@ -165,8 +165,8 @@ EntitySystem.Instance.Draw();
 CameraSystem.Instance.EndMode2D();
 ```
 
-The camera keeps the window's initial aspect ratio when it is resized, centering
-the game view with letterboxing or pillarboxing as needed.
+The camera uses the full window when it is resized, and keeps its view within
+the selected map boundaries.
 
 ## Add and play animations
 
