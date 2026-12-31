@@ -12,17 +12,16 @@ public sealed class CameraSystem
     private static CameraSystem? _instance;
     private Camera2D _camera;
     private Entity? _followTarget;
-    private readonly float _initialAspectRatio;
+    private float _zoom = 4;
     private Rectangle _viewport;
 
     private CameraSystem()
     {
-        _initialAspectRatio = Raylib.GetScreenWidth() / (float)Raylib.GetScreenHeight();
         _viewport = new Rectangle(0, 0, Raylib.GetScreenWidth(), Raylib.GetScreenHeight());
         _camera = new Camera2D
         {
             Rotation = 0,
-            Zoom = 4
+            Zoom = _zoom
         };
     }
 
@@ -30,7 +29,7 @@ public sealed class CameraSystem
 
     public float Zoom
     {
-        get => _camera.Zoom;
+        get => _zoom;
         set
         {
             if (!float.IsFinite(value))
@@ -38,7 +37,7 @@ public sealed class CameraSystem
                 throw new ArgumentOutOfRangeException(nameof(value));
             }
 
-            _camera.Zoom = Math.Clamp(value, MinimumZoom, MaximumZoom);
+            _zoom = Math.Clamp(value, MinimumZoom, MaximumZoom);
         }
     }
 
@@ -56,36 +55,39 @@ public sealed class CameraSystem
         var screenHeight = Raylib.GetScreenHeight();
         if (screenWidth > 0 && screenHeight > 0)
         {
-            var screenAspectRatio = screenWidth / (float)screenHeight;
-            if (screenAspectRatio > _initialAspectRatio)
+            _viewport = new Rectangle(0, 0, screenWidth, screenHeight);
+
+            _camera.Offset = new Vector2(screenWidth / 2f, screenHeight / 2f);
+            _camera.Zoom = _zoom;
+
+            var world = WorldSystem.Instance.CurrentWorld;
+            if (world is not null)
             {
-                var viewportWidth = screenHeight * _initialAspectRatio;
-                _viewport = new Rectangle(
-                    (screenWidth - viewportWidth) / 2f,
-                    0,
-                    viewportWidth,
-                    screenHeight);
-            }
-            else
-            {
-                var viewportHeight = screenWidth / _initialAspectRatio;
-                _viewport = new Rectangle(
-                    0,
-                    (screenHeight - viewportHeight) / 2f,
-                    screenWidth,
-                    viewportHeight);
+                var worldWidth = world.Width * (float)world.TileWidth;
+                var worldHeight = world.Height * (float)world.TileHeight;
+                _camera.Zoom = Math.Max(
+                    _camera.Zoom,
+                    Math.Max(screenWidth / worldWidth, screenHeight / worldHeight));
             }
 
-            _camera.Offset = new Vector2(
-                _viewport.X + _viewport.Width / 2f,
-                _viewport.Y + _viewport.Height / 2f);
-        }
+            if (_followTarget is not null)
+                _camera.Target = _followTarget.Position + _followTarget.Size / 2;
 
-        if (_followTarget is not null)
-        {
-            _camera.Target = _followTarget.Position + _followTarget.Size / 2;
+            if (world is not null)
+            {
+                var halfViewWidth = screenWidth / (2f * _camera.Zoom);
+                var halfViewHeight = screenHeight / (2f * _camera.Zoom);
+                _camera.Target = new Vector2(
+                    ClampTarget(_camera.Target.X, halfViewWidth, world.Width * world.TileWidth),
+                    ClampTarget(_camera.Target.Y, halfViewHeight, world.Height * world.TileHeight));
+            }
         }
     }
+
+    private static float ClampTarget(float target, float halfViewSize, float worldSize) =>
+        worldSize <= halfViewSize * 2
+            ? worldSize / 2f
+            : Math.Clamp(target, halfViewSize, worldSize - halfViewSize);
 
     public void BeginMode2D()
     {
